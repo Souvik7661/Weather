@@ -40,10 +40,10 @@ function resolveBackground({ current, city, phase, now, day }) {
 /* ------------------------------------------------------------------ */
 /*  Scene Component                                                    */
 /* ------------------------------------------------------------------ */
-export default function Scene({ phase, progress, current, city, now, day }) {
+export default function Scene({ phase, progress, current, city, now, day, placePhoto }) {
   const bgUrl = useMemo(
-    () => resolveBackground({ current, city, phase, now, day }),
-    [current, city, phase, now, day]
+    () => placePhoto?.url || resolveBackground({ current, city, phase, now, day }),
+    [placePhoto?.url, current, city, phase, now, day]
   );
 
   /* Mouse parallax */

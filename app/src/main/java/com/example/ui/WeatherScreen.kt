@@ -34,9 +34,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.SubcomposeAsyncImage
+import coil.request.ImageRequest
 import com.example.data.model.WeatherConditionCategory
 import com.example.data.model.WeatherLocation
 import com.example.ui.components.AccentCyan
@@ -47,7 +52,6 @@ import com.example.ui.components.DailyUvIndexGaugeCard
 import com.example.ui.components.Forecast24HourPill
 import com.example.ui.components.HourlyHumidityRechartsCard
 import com.example.ui.components.MoonPhaseCard
-import com.example.ui.components.PlacePhotoCard
 import com.example.ui.components.SevereWeatherAlertBanner
 import com.example.ui.components.TextSecondaryColor
 import com.example.ui.components.WeatherAtmosphericMetrics
@@ -98,6 +102,32 @@ fun WeatherScreen(
             .fillMaxSize()
             .background(backgroundBrush)
     ) {
+        // Fullscreen searched place photo behind atmospheric weather effects
+        if (!uiState.placePhotoUrl.isNullOrBlank()) {
+            SubcomposeAsyncImage(
+                model = ImageRequest.Builder(LocalContext.current)
+                    .data(uiState.placePhotoUrl)
+                    .crossfade(true)
+                    .build(),
+                contentDescription = "${uiState.location.name} background",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color(0x88070C18),
+                                Color(0x66070C18),
+                                Color(0xAA070C18)
+                            )
+                        )
+                    )
+            )
+        }
+
         // Fullscreen atmospheric weather animations (Tokyo glass raindrops, Sydney lightning, New York snow, sun, stars, fog)
         AtmosphericWeatherCanvas(
             category = currentCategory,
@@ -184,19 +214,7 @@ fun WeatherScreen(
                         onToggleUnit = onToggleUnit
                     )
 
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    // 4b. Searched Place Photo + Weather Condition overlay
-                    PlacePhotoCard(
-                        location = uiState.location,
-                        currentWeather = uiState.currentWeather,
-                        unit = uiState.temperatureUnit,
-                        photoUrl = uiState.placePhotoUrl,
-                        photoSource = uiState.placePhotoSource,
-                        isLoading = uiState.isPlacePhotoLoading
-                    )
-
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
 
                     // 5. 3-Column Atmospheric Metrics Row (Wind: 60 km, Humidity: 35 %, Precip: 0 %)
                     val currentPrecipProb = uiState.hourlyForecast.firstOrNull()?.precipitationProbabilityPercent
