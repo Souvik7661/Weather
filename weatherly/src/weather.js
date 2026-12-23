@@ -210,13 +210,11 @@ export async function geocode(q, signal) {
     }
   };
 
-  await Promise.allSettled([fetchOpenMeteo(), fetchWeatherApi()]);
-
-  // 4. OpenStreetMap Nominatim: Fallback for hyper-local villages, streets and POIs
-  if (results.length < 4) {
+  // 4. OpenStreetMap Nominatim: Worldwide towns, villages, neighborhoods, parks & POIs
+  const fetchNominatim = async () => {
     try {
       const r = await fetch(
-        `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&limit=6&addressdetails=1`,
+        `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&limit=8&addressdetails=1`,
         { signal, headers: { 'User-Agent': 'Weatherly/1.0' } }
       );
       if (r.ok) {
@@ -243,9 +241,11 @@ export async function geocode(q, signal) {
     } catch (err) {
       if (err.name === 'AbortError') throw err;
     }
-  }
+  };
 
-  return results.slice(0, 10);
+  await Promise.allSettled([fetchOpenMeteo(), fetchWeatherApi(), fetchNominatim()]);
+
+  return results.slice(0, 15);
 }
 
 /* ------------------------------------------------------------------ */

@@ -16,6 +16,7 @@ import com.example.data.model.WeatherCodeMapper
 import com.example.data.model.WeatherCondition
 import com.example.data.model.WeatherConditionCategory
 import com.example.data.model.WeatherLocation
+import com.example.data.network.GlobalPlaceSearch
 import com.example.data.network.PlacePhotoFetcher
 import com.example.data.network.WeatherApiClient
 import com.example.data.notification.WeatherNotificationManager
@@ -233,18 +234,52 @@ class WeatherViewModel : ViewModel() {
             delay(350)
             _uiState.update { it.copy(isSearching = true) }
             try {
-                val res = WeatherApiClient.geocodingService.searchCity(query.trim())
-                val locations = res.results?.map {
-                    WeatherLocation(
-                        name = it.name,
-                        region = it.admin1 ?: "",
-                        country = it.country ?: "",
-                        latitude = it.latitude,
-                        longitude = it.longitude,
-                        isGpsLocation = false
-                    )
-                } ?: emptyList()
-                _uiState.update { it.copy(searchResults = locations, isSearching = false) }
+                val trimmed = query.trim()
+                val coordMatch = Regex("""^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$""").matchEntire(trimmed)
+                if (coordMatch != null) {
+                    val lat = coordMatch.groupValues[1].toDoubleOrNull()
+                    val lon = coordMatch.groupValues[2].toDoubleOrNull()
+                    if (lat != null && lon != null && lat in -90.0..90.0 && lon in -180.0..180.0) {
+                        val direct = WeatherLocation(
+                            name = "%.4f, %.4f".format(lat, lon),
+                            region = "GPS Coordinates",
+                            country = "",
+                            latitude = lat,
+                            longitude = lon,
+                            isGpsLocation = false
+                        )
+                        _uiState.update { it.copy(searchResults = listOf(direct), isSearching = false) }
+                        return@launch
+                    }
+                }
+
+                coroutineScope {
+                    val meteoDeferred = async {
+                        try {
+                            WeatherApiClient.geocodingService.searchCity(trimmed, count = 12).results?.map {
+                                WeatherLocation(
+                                    name = it.name,
+                                    region = it.admin1 ?: "",
+                                    country = it.country ?: "",
+                                    latitude = it.latitude,
+                                    longitude = it.longitude,
+                                    isGpsLocation = false
+                                )
+                            } ?: emptyList()
+                        } catch (_: Exception) {
+                            emptyList()
+                        }
+                    }
+                    val osmDeferred = async {
+                        GlobalPlaceSearch.searchNominatim(trimmed, limit = 8)
+                    }
+
+                    val combined = (meteoDeferred.await() + osmDeferred.await())
+                        .distinctBy { "${it.name.lowercase()}_${"%.1f".format(it.latitude)}_${"%.1f".format(it.longitude)}" }
+                        .take(15)
+
+                    _uiState.update { it.copy(searchResults = combined, isSearching = false) }
+                }
             } catch (e: Exception) {
                 _uiState.update { it.copy(searchResults = emptyList(), isSearching = false) }
             }
