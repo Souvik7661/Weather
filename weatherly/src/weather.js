@@ -580,7 +580,11 @@ const placePhotoCache = new Map();
 function isUsablePhotoUrl(url) {
   if (!url || typeof url !== 'string') return false;
   const lower = url.toLowerCase().split('?')[0];
-  return !lower.endsWith('.svg') && !lower.endsWith('.ogg') && !lower.endsWith('.ogv');
+  if (lower.includes('.svg') || lower.endsWith('.ogg') || lower.endsWith('.ogv') || lower.endsWith('.pdf')) {
+    return false;
+  }
+  const blockedPatterns = /(flag_of|flag-of|coat_of_arms|emblem_of|seal_of|locator_map|blank_map|location_map|_locator\.|_map\.|insignia|crest_of|wikimedia-logo)/i;
+  return !blockedPatterns.test(lower);
 }
 
 async function fetchFromWikipediaSummary(title, signal) {
@@ -676,6 +680,16 @@ export async function fetchPlacePhoto(city, signal) {
       placePhotoCache.set(cacheKey, direct);
       return direct;
     }
+
+    // If the main article has a flag/map/SVG (e.g. a country or state), try its Tourism article
+    for (const tourismTitle of [`Tourism in ${city.name}`, `Tourism in the ${city.name}`]) {
+      const tourism = await fetchFromWikipediaSummary(tourismTitle, signal);
+      if (tourism) {
+        placePhotoCache.set(cacheKey, tourism);
+        return tourism;
+      }
+    }
+
     const query = [city.name, city.region || city.country].filter(Boolean).join(' ');
     const searched = await fetchFromWikipediaSearch(query, signal);
     if (searched) {

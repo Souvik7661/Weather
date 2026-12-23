@@ -42,16 +42,26 @@ object PlacePhotoFetcher {
         }
 
         val result = fetchFromWikipediaSummary(cleanName)
+            ?: fetchFromWikipediaSummary("Tourism in $cleanName")
+            ?: fetchFromWikipediaSummary("Tourism in the $cleanName")
             ?: fetchFromWikipediaSearch(listOf(cleanName, region.ifBlank { country }).filter { it.isNotBlank() }.joinToString(" "))
 
         cache[cacheKey] = result
         result
     }
 
+    private val blockedUrlRegex = Regex(
+        "(flag_of|flag-of|coat_of_arms|emblem_of|seal_of|locator_map|blank_map|location_map|_locator\\.|_map\\.|insignia|crest_of|wikimedia-logo)",
+        RegexOption.IGNORE_CASE
+    )
+
     private fun isUsablePhotoUrl(url: String?): Boolean {
         if (url.isNullOrBlank()) return false
         val lower = url.lowercase().substringBefore('?')
-        return !lower.endsWith(".svg") && !lower.endsWith(".ogg") && !lower.endsWith(".ogv")
+        if (lower.contains(".svg") || lower.endsWith(".ogg") || lower.endsWith(".ogv") || lower.endsWith(".pdf")) {
+            return false
+        }
+        return !blockedUrlRegex.containsMatchIn(lower)
     }
 
     private fun fetchFromWikipediaSummary(title: String): PlacePhotoResult? {
