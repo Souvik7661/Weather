@@ -16,6 +16,7 @@ import com.example.data.model.WeatherCodeMapper
 import com.example.data.model.WeatherCondition
 import com.example.data.model.WeatherConditionCategory
 import com.example.data.model.WeatherLocation
+import com.example.data.network.PlacePhotoFetcher
 import com.example.data.network.WeatherApiClient
 import com.example.data.notification.WeatherNotificationManager
 import kotlinx.coroutines.Job
@@ -62,7 +63,10 @@ data class WeatherUiState(
     val temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
     val isLocationPermissionGranted: Boolean = false,
     val isLocationPermissionPromptDismissed: Boolean = false,
-    val activeAlerts: List<WeatherAlert> = emptyList()
+    val activeAlerts: List<WeatherAlert> = emptyList(),
+    val placePhotoUrl: String? = null,
+    val placePhotoSource: String? = null,
+    val isPlacePhotoLoading: Boolean = false
 )
 
 class WeatherViewModel : ViewModel() {
@@ -71,6 +75,7 @@ class WeatherViewModel : ViewModel() {
     val uiState: StateFlow<WeatherUiState> = _uiState.asStateFlow()
 
     private var searchJob: Job? = null
+    private var photoJob: Job? = null
     private var alertPollingJob: Job? = null
     private var notificationManager: WeatherNotificationManager? = null
     private val dismissedAlertIds = mutableSetOf<String>()
@@ -120,6 +125,7 @@ class WeatherViewModel : ViewModel() {
     }
 
     fun loadWeatherForLocation(location: WeatherLocation, isInitial: Boolean = false) {
+        loadPlacePhoto(location)
         viewModelScope.launch {
             if (!isInitial) {
                 _uiState.update { it.copy(isLoading = true, errorMessage = null) }
@@ -173,6 +179,25 @@ class WeatherViewModel : ViewModel() {
                         errorMessage = "Failed to load weather: ${e.localizedMessage ?: "Network error"}"
                     )
                 }
+            }
+        }
+    }
+
+    private fun loadPlacePhoto(location: WeatherLocation) {
+        photoJob?.cancel()
+        photoJob = viewModelScope.launch {
+            _uiState.update { it.copy(isPlacePhotoLoading = true, placePhotoUrl = null, placePhotoSource = null) }
+            val photo = PlacePhotoFetcher.fetchPlacePhoto(
+                name = location.name,
+                region = location.region,
+                country = location.country
+            )
+            _uiState.update {
+                it.copy(
+                    placePhotoUrl = photo?.url,
+                    placePhotoSource = photo?.source,
+                    isPlacePhotoLoading = false
+                )
             }
         }
     }

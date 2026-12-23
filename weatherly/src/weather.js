@@ -571,3 +571,148 @@ export function useNow(offsetSec) {
   }, [offsetSec]);
   return now;
 }
+
+/* ------------------------------------------------------------------ */
+/*  Place Photo Fetcher (Google Places optional + Wikipedia/Wikimedia) */
+/* ------------------------------------------------------------------ */
+const placePhotoCache = new Map();
+
+function isUsablePhotoUrl(url) {
+  if (!url || typeof url !== 'string') return false;
+  const lower = url.toLowerCase().split('?')[0];
+  return !lower.endsWith('.svg') && !lower.endsWith('.ogg') && !lower.endsWith('.ogv');
+}
+
+async function fetchFromWikipediaSummary(title, signal) {
+  const res = await fetch(
+    `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`,
+    { signal }
+  );
+  if (!res.ok) return null;
+  const data = await res.json();
+  if (data?.type === 'disambiguation') return null;
+  const url = data?.thumbnail?.source || data?.originalimage?.source;
+  if (!isUsablePhotoUrl(url)) return null;
+  // Prefer a higher-res thumbnail (1200px) when Wikipedia returns a small thumb
+  const hiResUrl = url.replace(/\/\d+px-/, '/1200px-');
+  return {
+    url: hiResUrl,
+    title: data.title || title,
+    source: 'Wikipedia / Wikimedia',
+  };
+}
+
+async function fetchFromWikipediaSearch(query, signal) {
+  const params = new URLSearchParams({
+    action: 'query',
+    generator: 'search',
+    gsrsearch: query,
+    gsrlimit: '5',
+    prop: 'pageimages',
+    piprop: 'thumbnail|original',
+    pithumbsize: '1200',
+    format: 'json',
+    origin: '*',
+  });
+  const res = await fetch(`https://en.wikipedia.org/w/api.php?${params.toString()}`, { signal });
+  if (!res.ok) return null;
+  const data = await res.json();
+  const pages = Object.values(data?.query?.pages || {}).sort((a, b) => (a.index ?? 99) - (b.index ?? 99));
+  for (const page of pages) {
+    const url = page?.thumbnail?.source || page?.original?.source;
+    if (isUsablePhotoUrl(url)) {
+      return {
+        url,
+        title: page.title || query,
+        source: 'Wikipedia / Wikimedia',
+      };
+    }
+  }
+  return null;
+}
+
+export async function fetchPlacePhoto(city, signal) {
+  if (!city?.name) return null;
+  const cacheKey = `${city.name}|${city.region || ''}|${city.country || ''}`.toLowerCase();
+  if (placePhotoCache.has(cacheKey)) {
+    return placePhotoCache.get(cacheKey);
+  }
+
+  const googleKey = import.meta.env?.VITE_GOOGLE_PLACES_API_KEY;
+  if (googleKey) {
+    try {
+      const searchRes = await fetch('https://places.googleapis.com/v1/places:searchText', {
+        method: 'POST',
+        signal,
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Goog-Api-Key': googleKey,
+          'X-Goog-FieldMask': 'places.displayName,places.photos',
+        },
+        body: JSON.stringify({ textQuery: [city.name, city.country].filter(Boolean).join(', ') }),
+      });
+      if (searchRes.ok) {
+        const searchData = await searchRes.json();
+        const photoName = searchData?.places?.[0]?.photos?.[0]?.name;
+        if (photoName) {
+          const photo = {
+            url: `https://places.googleapis.com/v1/${photoName}/media?maxWidthPx=1200&key=${encodeURIComponent(googleKey)}`,
+            title: searchData.places[0]?.displayName?.text || city.name,
+            source: 'Google Places',
+          };
+          placePhotoCache.set(cacheKey, photo);
+          return photo;
+        }
+      }
+    } catch (e) {
+      if (e.name === 'AbortError') throw e;
+    }
+  }
+
+  // Free zero-key fallback: Wikipedia / Wikimedia Commons
+  try {
+    const direct = await fetchFromWikipediaSummary(city.name, signal);
+    if (direct) {
+      placePhotoCache.set(cacheKey, direct);
+      return direct;
+    }
+    const query = [city.name, city.region || city.country].filter(Boolean).join(' ');
+    const searched = await fetchFromWikipediaSearch(query, signal);
+    if (searched) {
+      placePhotoCache.set(cacheKey, searched);
+      return searched;
+    }
+  } catch (e) {
+    if (e.name === 'AbortError') throw e;
+  }
+
+  placePhotoCache.set(cacheKey, null);
+  return null;
+}
+
+export function usePlacePhoto(city) {
+  const [state, setState] = useState({ photo: null, loading: true });
+
+  useEffect(() => {
+    let alive = true;
+    const ac = new AbortController();
+    setState((s) => ({ ...s, loading: true }));
+
+    fetchPlacePhoto(city, ac.signal)
+      .then((photo) => {
+        if (alive) setState({ photo, loading: false });
+      })
+      .catch((e) => {
+        if (e.name !== 'AbortError' && alive) {
+          setState({ photo: null, loading: false });
+        }
+      });
+
+    return () => {
+      alive = false;
+      ac.abort();
+    };
+  }, [city?.name, city?.region, city?.country]);
+
+  return state;
+}

@@ -47,6 +47,7 @@ import com.example.ui.components.DailyUvIndexGaugeCard
 import com.example.ui.components.Forecast24HourPill
 import com.example.ui.components.HourlyHumidityRechartsCard
 import com.example.ui.components.MoonPhaseCard
+import com.example.ui.components.PlacePhotoCard
 import com.example.ui.components.SevereWeatherAlertBanner
 import com.example.ui.components.TextSecondaryColor
 import com.example.ui.components.WeatherAtmosphericMetrics
@@ -183,7 +184,19 @@ fun WeatherScreen(
                         onToggleUnit = onToggleUnit
                     )
 
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // 4b. Searched Place Photo + Weather Condition overlay
+                    PlacePhotoCard(
+                        location = uiState.location,
+                        currentWeather = uiState.currentWeather,
+                        unit = uiState.temperatureUnit,
+                        photoUrl = uiState.placePhotoUrl,
+                        photoSource = uiState.placePhotoSource,
+                        isLoading = uiState.isPlacePhotoLoading
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
 
                     // 5. 3-Column Atmospheric Metrics Row (Wind: 60 km, Humidity: 35 %, Precip: 0 %)
                     val currentPrecipProb = uiState.hourlyForecast.firstOrNull()?.precipitationProbabilityPercent

@@ -10,7 +10,7 @@ import Scene, { Rain } from './Scene.jsx';
 import RealMap from './RealMap.jsx';
 import MapModal from './MapModal.jsx';
 import {
-  PRESETS, dayMonth, dayName, fmtClock, fmtDate, fmtDur, fmtHour, fmtTime, geocode, reverseGeocode, sameDay, useNow, useWeather,
+  PRESETS, dayMonth, dayName, fmtClock, fmtDate, fmtDur, fmtHour, fmtTime, geocode, reverseGeocode, sameDay, useNow, usePlacePhoto, useWeather,
 } from './weather.js';
 
 /* ------------------------------------------------------------------ */
@@ -466,7 +466,7 @@ const TAIL = {
 const feelWord = (t) => (t >= 31 ? 'hot' : t >= 24 ? 'warm and pleasant' : t >= 16 ? 'mild' : t >= 8 ? 'cool' : 'cold');
 const uvLabel = (u) => (u < 3 ? 'Low' : u < 6 ? 'Moderate' : u < 8 ? 'High' : 'Very High');
 
-function Hero({ city, data, now, day, isDay, onCity }) {
+function Hero({ city, data, now, day, isDay, onCity, placePhoto, photoLoading }) {
   const { t, unit, spd, spdUnit } = useUnit();
   const c = data.current;
   const desc = `A ${feelWord(c.temp)} ${periodOf(now.getUTCHours())} ${TAIL[c.kind] || ''}.`;
@@ -480,34 +480,73 @@ function Hero({ city, data, now, day, isDay, onCity }) {
 
   return (
     <motion.section className="heroCard" id="hero" variants={col}>
-      <div className="heroTop">
-        <div className="heroTitleRow" onClick={onCity} style={{ cursor: 'pointer' }}>
-          <AnimatePresence mode="wait">
-            <motion.h1
-              key={city.name}
-              initial={{ opacity: 0, y: 10, filter: 'blur(6px)' }}
-              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-              exit={{ opacity: 0, y: -10, filter: 'blur(6px)' }}
-              transition={{ duration: 0.3 }}
-            >
-              {city.name}
-            </motion.h1>
-          </AnimatePresence>
-          <ChevronDown size={20} className="heroChevron" />
-        </div>
-        <p className="heroRegion">{city.region}</p>
-      </div>
+      <div className="heroHeaderSplit">
+        <div className="heroMainInfo">
+          <div className="heroTop">
+            <div className="heroTitleRow" onClick={onCity} style={{ cursor: 'pointer' }}>
+              <AnimatePresence mode="wait">
+                <motion.h1
+                  key={city.name}
+                  initial={{ opacity: 0, y: 10, filter: 'blur(6px)' }}
+                  animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                  exit={{ opacity: 0, y: -10, filter: 'blur(6px)' }}
+                  transition={{ duration: 0.3 }}
+                >
+                  {city.name}
+                </motion.h1>
+              </AnimatePresence>
+              <ChevronDown size={20} className="heroChevron" />
+            </div>
+            <p className="heroRegion">{city.region}</p>
+          </div>
 
-      <div className="heroTempRow">
-        <div className="heroTemp">
-          <Counter value={t(c.temp)} className="tempDigits" />
-          <span className="tempUnit">°{unit}</span>
-        </div>
-      </div>
+          <div className="heroTempRow">
+            <div className="heroTemp">
+              <Counter value={t(c.temp)} className="tempDigits" />
+              <span className="tempUnit">°{unit}</span>
+            </div>
+          </div>
 
-      <div className="heroCondBlock">
-        <h2 className="heroCond">{c.label}</h2>
-        <p className="heroDesc">{desc}</p>
+          <div className="heroCondBlock">
+            <h2 className="heroCond">{c.label}</h2>
+            <p className="heroDesc">{desc}</p>
+          </div>
+        </div>
+
+        {(placePhoto?.url || photoLoading) && (
+          <div className="placePhotoCard" aria-label={`Photo of ${city.name}`}>
+            <AnimatePresence mode="wait">
+              {placePhoto?.url ? (
+                <motion.img
+                  key={placePhoto.url}
+                  src={placePhoto.url}
+                  alt={`${city.name} — ${c.label}`}
+                  className="placePhotoImg"
+                  initial={{ opacity: 0, scale: 1.04 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.45 }}
+                />
+              ) : (
+                <div className="placePhotoSkeleton" />
+              )}
+            </AnimatePresence>
+            <div className="placePhotoScrim" />
+            {placePhoto?.source && (
+              <span className="placePhotoSource">{placePhoto.source}</span>
+            )}
+            <div className="placePhotoOverlay">
+              <div className="placePhotoPlace">
+                <MapPin size={13} />
+                <span>{city.name}{city.country ? `, ${city.country}` : ''}</span>
+              </div>
+              <div className="placePhotoWeatherBadge">
+                <MiniIcon kind={c.kind} day={isDay} size={18} />
+                <span>{c.label} · {t(c.temp)}°{unit}</span>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* 4 Metric Glassy Pills */}
@@ -905,6 +944,7 @@ const phaseFor = (now, day) => {
 export default function App() {
   const [city, setCity] = useState(PRESETS[0]);
   const { data, live, loading, city: shown } = useWeather(city);
+  const { photo: placePhoto, loading: photoLoading } = usePlacePhoto(shown);
   const now = useNow(data.offset);
   const [unit, setUnit] = useState('C');
   const [active, setActive] = useState('Home');
@@ -996,6 +1036,7 @@ export default function App() {
               {/* Row 1: Hero Card */}
               <Hero
                 city={shown} data={data} now={now} day={day} isDay={isDay}
+                placePhoto={placePhoto} photoLoading={photoLoading}
                 onCity={() => { window.scrollTo({ top: 0, behavior: 'smooth' }); setLocOpen(true); }}
               />
 
