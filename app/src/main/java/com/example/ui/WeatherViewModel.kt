@@ -273,8 +273,11 @@ class WeatherViewModel : ViewModel() {
                     val osmDeferred = async {
                         GlobalPlaceSearch.searchNominatim(trimmed, limit = 8)
                     }
+                    val photonDeferred = async {
+                        GlobalPlaceSearch.searchPhoton(trimmed, limit = 8)
+                    }
 
-                    val combined = (meteoDeferred.await() + osmDeferred.await())
+                    val combined = (meteoDeferred.await() + photonDeferred.await() + osmDeferred.await())
                         .distinctBy { "${it.name.lowercase()}_${"%.1f".format(it.latitude)}_${"%.1f".format(it.longitude)}" }
                         .take(15)
 

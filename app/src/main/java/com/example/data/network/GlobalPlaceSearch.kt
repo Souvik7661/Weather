@@ -6,6 +6,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
+import org.json.JSONObject
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
@@ -60,6 +61,64 @@ object GlobalPlaceSearch {
                         results.add(
                             WeatherLocation(
                                 name = rawName,
+                                region = region,
+                                country = country,
+                                latitude = lat,
+                                longitude = lon,
+                                isGpsLocation = false
+                            )
+                        )
+                    }
+                    results
+                }
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+
+    /**
+     * Typo-tolerant / fuzzy global search via Photon (Komoot OSM),
+     * e.g. finding "Barrackpore" even when typed as "barackpore".
+     */
+    suspend fun searchPhoton(query: String, limit: Int = 8): List<WeatherLocation> =
+        withContext(Dispatchers.IO) {
+            try {
+                val encoded = URLEncoder.encode(query.trim(), "UTF-8")
+                val url = "https://photon.komoot.io/api/?q=$encoded&limit=$limit&lang=en"
+                val request = Request.Builder()
+                    .url(url)
+                    .header("User-Agent", "AtmosphericWeatherApp/1.0")
+                    .build()
+
+                client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) return@withContext emptyList()
+                    val body = response.body?.string() ?: return@withContext emptyList()
+                    val features = JSONObject(body).optJSONArray("features") ?: return@withContext emptyList()
+                    val results = mutableListOf<WeatherLocation>()
+
+                    for (i in 0 until features.length()) {
+                        val feature = features.optJSONObject(i) ?: continue
+                        val props = feature.optJSONObject("properties") ?: continue
+                        val coords = feature.optJSONObject("geometry")?.optJSONArray("coordinates") ?: continue
+                        if (coords.length() < 2) continue
+
+                        val lon = coords.optDouble(0, Double.NaN)
+                        val lat = coords.optDouble(1, Double.NaN)
+                        if (lat.isNaN() || lon.isNaN()) continue
+
+                        val name = listOf("name", "city", "town", "village", "county", "state", "country")
+                            .firstNotNullOfOrNull { key -> props.optString(key).takeIf { it.isNotBlank() } }
+                            ?: continue
+
+                        val region = listOfNotNull(
+                            props.optString("state").takeIf { it.isNotBlank() },
+                            props.optString("county").takeIf { it.isNotBlank() }
+                        ).firstOrNull() ?: ""
+                        val country = props.optString("country", "")
+
+                        results.add(
+                            WeatherLocation(
+                                name = name,
                                 region = region,
                                 country = country,
                                 latitude = lat,

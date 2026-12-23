@@ -243,7 +243,43 @@ export async function geocode(q, signal) {
     }
   };
 
-  await Promise.allSettled([fetchOpenMeteo(), fetchWeatherApi(), fetchNominatim()]);
+  // 5. Photon (Komoot OSM): Typo-tolerant / fuzzy global search (e.g. "barackpore" -> "Barrackpore")
+  const fetchPhoton = async () => {
+    try {
+      const r = await fetch(
+        `https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=8&lang=en`,
+        { signal }
+      );
+      if (r.ok) {
+        const j = await r.json();
+        if (Array.isArray(j?.features)) {
+          j.features.forEach((f) => {
+            const p = f.properties || {};
+            const coords = f.geometry?.coordinates;
+            if (!Array.isArray(coords) || coords.length < 2) return;
+            const name = p.name || p.city || p.town || p.village || p.county || p.state || p.country;
+            if (!name) return;
+            const countryCode = (p.countrycode || '').toUpperCase();
+            const flag = getCountryFlag(countryCode);
+            const regionParts = [p.state || p.county, p.country].filter(Boolean);
+            addUnique({
+              name,
+              region: regionParts.join(', ') || p.country || '',
+              country: p.country || '',
+              countryCode,
+              flag,
+              lat: parseFloat(coords[1]),
+              lon: parseFloat(coords[0]),
+            });
+          });
+        }
+      }
+    } catch (err) {
+      if (err.name === 'AbortError') throw err;
+    }
+  };
+
+  await Promise.allSettled([fetchOpenMeteo(), fetchWeatherApi(), fetchNominatim(), fetchPhoton()]);
 
   return results.slice(0, 15);
 }
