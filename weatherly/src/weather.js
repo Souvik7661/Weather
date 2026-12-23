@@ -591,12 +591,12 @@ async function fetchFromWikipediaSummary(title, signal) {
   if (!res.ok) return null;
   const data = await res.json();
   if (data?.type === 'disambiguation') return null;
-  const url = data?.thumbnail?.source || data?.originalimage?.source;
-  if (!isUsablePhotoUrl(url)) return null;
-  // Prefer a higher-res thumbnail (1200px) when Wikipedia returns a small thumb
-  const hiResUrl = url.replace(/\/\d+px-/, '/1200px-');
+  const origUrl = data?.originalimage?.source;
+  const thumbUrl = data?.thumbnail?.source;
+  const url = [origUrl, thumbUrl].find((u) => isUsablePhotoUrl(u));
+  if (!url) return null;
   return {
-    url: hiResUrl,
+    url,
     title: data.title || title,
     source: 'Wikipedia / Wikimedia',
   };
@@ -609,8 +609,8 @@ async function fetchFromWikipediaSearch(query, signal) {
     gsrsearch: query,
     gsrlimit: '5',
     prop: 'pageimages',
-    piprop: 'thumbnail|original',
-    pithumbsize: '1200',
+    piprop: 'original|thumbnail',
+    pithumbsize: '1280',
     format: 'json',
     origin: '*',
   });
@@ -619,7 +619,7 @@ async function fetchFromWikipediaSearch(query, signal) {
   const data = await res.json();
   const pages = Object.values(data?.query?.pages || {}).sort((a, b) => (a.index ?? 99) - (b.index ?? 99));
   for (const page of pages) {
-    const url = page?.thumbnail?.source || page?.original?.source;
+    const url = [page?.original?.source, page?.thumbnail?.source].find((u) => isUsablePhotoUrl(u));
     if (isUsablePhotoUrl(url)) {
       return {
         url,

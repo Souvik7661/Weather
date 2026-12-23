@@ -68,13 +68,12 @@ object PlacePhotoFetcher {
                 val json = JSONObject(body)
                 if (json.optString("type") == "disambiguation") return null
 
-                val thumbUrl = json.optJSONObject("thumbnail")?.optString("source")
                 val origUrl = json.optJSONObject("originalimage")?.optString("source")
-                val chosen = listOf(thumbUrl, origUrl).firstOrNull { isUsablePhotoUrl(it) } ?: return null
-                val hiRes = chosen.replace(Regex("/\\d+px-"), "/1200px-")
+                val thumbUrl = json.optJSONObject("thumbnail")?.optString("source")
+                val chosen = listOf(origUrl, thumbUrl).firstOrNull { isUsablePhotoUrl(it) } ?: return null
 
                 PlacePhotoResult(
-                    url = hiRes,
+                    url = chosen,
                     title = json.optString("title", title),
                     source = "Wikipedia / Wikimedia"
                 )
@@ -87,7 +86,7 @@ object PlacePhotoFetcher {
     private fun fetchFromWikipediaSearch(query: String): PlacePhotoResult? {
         return try {
             val encoded = URLEncoder.encode(query, "UTF-8")
-            val url = "https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=$encoded&gsrlimit=5&prop=pageimages&piprop=thumbnail|original&pithumbsize=1200&format=json"
+            val url = "https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=$encoded&gsrlimit=5&prop=pageimages&piprop=original|thumbnail&pithumbsize=1280&format=json"
             val request = Request.Builder()
                 .url(url)
                 .header("User-Agent", "AtmosphericWeatherApp/1.0")
@@ -109,9 +108,9 @@ object PlacePhotoFetcher {
                 pageList.sortBy { it.optInt("index", 99) }
 
                 for (page in pageList) {
-                    val thumbUrl = page.optJSONObject("thumbnail")?.optString("source")
                     val origUrl = page.optJSONObject("original")?.optString("source")
-                    val chosen = listOf(thumbUrl, origUrl).firstOrNull { isUsablePhotoUrl(it) }
+                    val thumbUrl = page.optJSONObject("thumbnail")?.optString("source")
+                    val chosen = listOf(origUrl, thumbUrl).firstOrNull { isUsablePhotoUrl(it) }
                     if (chosen != null) {
                         return PlacePhotoResult(
                             url = chosen,
